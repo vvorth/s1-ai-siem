@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - s1-privacy-gateway: mask tenant data before a cloud model sees it
+
+- `mcp/s1-privacy-gateway/`: a local MCP relay in front of `s1-secops-mcp`. It replaces personal data, internal names and secrets in results with stable handles, using rules, names learned from the results themselves and a small local model, masks unrecognised words in paths and command lines, and fills the real values back into tool arguments.
+
 ### Added - community detection: Windows Attrib Setting System and Hidden Attributes on a User-Writable Path (DarkComet-Style)
 
 - `detections/community/win_attrib_system_hidden_on_user_writable_path-latest/`: STAR rule for SentinelOne EDR process events (T1564.001, T1059.003). Converted from a Sigma rule that is tested against recorded attack and benign data.

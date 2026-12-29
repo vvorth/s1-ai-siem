@@ -38,7 +38,7 @@ ai-siem/                # AI SIEM core structure (400+ components)
   ├── workflows/       # Automated playbooks and responses (25+ workflows with metadata)
   ├── plugins/         # Agent skills plugins (Claude, Microsoft Copilot and AWS Quick builds)
   │   └── s1-secops-skills/  # 10 SentinelOne SecOps skills + built .plugin/.skill bundles
-  └── mcp/             # SentinelOne MCP server (Node.js), container build, cloud deploy kits (AWS, Azure, Google Cloud) and local installers
+  └── mcp/             # SentinelOne MCP server (Node.js), container build, cloud deploy kits (AWS, Azure, Google Cloud) and local installers; s1-privacy-gateway masks results locally before a cloud model sees them
 ```
 
 ---

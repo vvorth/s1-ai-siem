@@ -1,0 +1,12 @@
+{
+  "name": "@vvorth/s1-privacy-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local MCP relay that replaces personal data, internal names and secrets in tool results with stable handles before a cloud model sees them, and puts the real values back into tool arguments.",
+  "type": "module",
+  "main": "index.js",
+  "bin": { "s1-privacy-gateway": "index.js" },
+  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "engines": { "node": ">=24" },
+  "license": "AGPL-3.0"
+}

@@ -1,0 +1,38 @@
+desktop documents downloads pictures videos music favorites onedrive dropbox appdata roaming local locallow temp
+startup recent sendto templates cookies startmenu programdata program files common shared public default
+report reports invoice invoices payroll salary salaries budget contract contracts passport scan scans resume letter
+resignation backup backups archive archives export exports import imports draft final copy new old notes meeting
+minutes agenda project projects client clients customer customers vendor vendors finance legal sales marketing
+tools scripts deploy setup installer update updater loader stage prod staging dev build release debug
+january february march april may june july august september october november december
+jan feb mar apr jun jul aug sep sept oct nov dec mon tue wed thu fri sat sun
+xls xlsx xlsm doc docx docm ppt pptx pdf csv txt rtf zip rar tar tgz iso img vhd vhdx png jpg jpeg gif svg mp3 mp4
+exe dll sys bat cmd ps1 psm vbs vbe js jse wsf hta lnk msi msix appx jar war apk dmg pkg deb rpm elf bin dat log
+conf cfg ini yml yaml json xml html htm php asp aspx jsp css sql sqlite mdb accdb ost pst eml msg key pem pfx crt cer
+chrome firefox edge brave opera safari teams outlook winword excel powerpnt onenote msedge slack zoom acrobat adobe
+notepad wordpad calc mspaint explorer svchost lsass csrss smss wininit winlogon services spoolsv taskhostw dllhost
+conhost rundll regsvr mshta wscript cscript certutil bitsadmin msbuild installutil regasm regsvcs wmic schtasks
+powershell pwsh robocopy xcopy rclone megasync curl wget tar gzip openssl python perl ruby node java javaw git docker
+kubectl helm terraform ansible psexec procdump mimikatz rubeus sharphound bloodhound cobalt beacon sliver lazagne
+nmap masscan putty plink pscp winscp filezilla anydesk teamviewer screenconnect atera ngrok chisel ligolo
+noprofile noninteractive nologo windowstyle hidden bypass unrestricted encodedcommand executionpolicy sta nop enc
+iex iwr invoke expression webrequest downloadstring downloadfile webclient newobject net comsvcs minidump lsadump
+sekurlsa logonpasswords pth full quiet silent force recurse verbose output input target source owner mir
+внимание документы загрузки рабочий стол отчет отчёт договор счет счёт зарплата копия архив проект
+netsvcs sysvol netlogon localservice networkservice localsystem dcomlaunch rpcss unistacksvcgroup ntds ntdsutil dit sam
+hklm hkcu wow syswow sysnative drivers etc hosts inetpub wwwroot webconfig logfiles tasks prefetch installer winsxs
+vssadmin wbadmin bcdedit wevtutil fsutil diskshadow shadowcopy shadows nltest whoami systeminfo tasklist taskkill quser
+ipconfig netstat nslookup arp ping tracert netsh advfirewall firewall portproxy sc schtasks onlogon onstart ondemand ru rp tn tr
+dsquery adfind csvde ldifde klist setspn gpresult gpupdate runas psexesvc winrm winrs wsmprovhost dism sfc msconfig
+hostname ifconfig iptables systemctl crontab chmod chown sudo passwd shadow bashrc profile authorized known sshd sshpass
+nohup setsid mkfifo ncat netcat socat busybox xmrig perl awk sed grep find xargs base mktemp apt yum dnf brew npm npx pip
+googleupdate googleupdatetaskmachinecore msedgeupdate onedrivesetup searchindexer searchhost runtimebroker applicationframehost
+sihost ctfmon dwm fontdrvhost smartscreen backgroundtaskhost wudfhost audiodg wmiprvse trustedinstaller tiworker msmpeng mpcmdrun
+sentinelagent sentinelctl sentinelone sentinelservicehost sentinelstaticengine vmtoolsd vmware virtualbox citrix hyperv
+urlcache addstore decode encode transfer priority foreground format list brief node process call create startup autorun
+currentversion currentcontrolset controlset runonce policies software microsoft windowsapps windowspowershell modules
+javascript vbscript shellexec rundll shell32 advpack ieframe regsvr32 scrobj url dllregisterserver dllinstall
+zone identifier recycle bin volume information harddiskvolume globalroot device mup pagefile hiberfil swapfile
+users user home homes profiles mnt media volumes tmp opt srv www nginx apache mysql postgres postgresql redis mongodb
+jenkins gitlab github bitbucket vscode intellij pycharm visual studio sdk framework runtime redistributable vcredist
+mojom csproj vbproj sln dde recoveryenabled bootstatuspolicy ignoreallfailures vmusr root

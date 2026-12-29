@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - 'mcp/s1-secops-mcp/**'
+      - 'mcp/s1-privacy-gateway/**'
       - '.github/workflows/mcp-tests.yml'
   push:
     branches:
       - main
     paths:
       - 'mcp/s1-secops-mcp/**'
+      - 'mcp/s1-privacy-gateway/**'
       - '.github/workflows/mcp-tests.yml'
 
 permissions:
@@ -36,4 +38,8 @@ jobs:
       # Hermetic: uses no credentials and makes no network calls
       # (tests/setup.mjs turns the OS keychain off).
       - name: Run tests
+        run: npm test
+
+      - name: Run privacy gateway tests
+        working-directory: mcp/s1-privacy-gateway
         run: npm test
