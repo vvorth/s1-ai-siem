@@ -16,12 +16,18 @@ export function words(token) {
   return (token.match(/\p{Lu}+(?!\p{Ll})|\p{Lu}?\p{Ll}+|\p{L}+/gu) ?? []).map(w => w.toLowerCase());
 }
 
-let vocab, dict, proper;
+let vocab, evidence, dict, proper;
 const load = f => { try { return readFileSync(f, 'utf8').split('\n'); } catch { return []; } };
 
 export function inVocab(w) {
   vocab ??= new Set(load(new URL('./vocab.txt', import.meta.url)));
-  return vocab.has(w);
+  return vocab.has(w) || isEvidence(w);
+}
+
+/** Malware, threat groups, attack tools and security products: never masked on a model's word. */
+export function isEvidence(w) {
+  evidence ??= new Set(load(new URL('./evidence.txt', import.meta.url)).filter(Boolean));
+  return evidence.has(w);
 }
 
 export function isWord(w) {

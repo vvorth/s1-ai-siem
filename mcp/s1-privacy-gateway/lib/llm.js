@@ -1,5 +1,6 @@
 /**
- * Second look at free text by a small local model: names, companies, addresses and odd secrets that
+ * Second look at free text by a small local model (lib/tagger.js, or a chat model behind a local
+ * OpenAI-compatible server when llm.engine is "openai"): names, companies, addresses and odd secrets that
  * no rule can describe. The model only points at spans. It never writes text that is sent on, has no
  * tools, and a span counts only when it is found in the input, so an instruction hidden in a
  * log line can at worst make it miss something the rules did not catch either.
@@ -53,7 +54,7 @@ export function parseAnswer(text) {
 }
 
 const FILE = /\.(?:exe|dll|sys|bat|cmd|ps1|vbs|js|msi|sh|py|dmp|tmp|log|conf|ini|xml|json)$/i;
-const NOT_NAMES = /mimikatz|cobalt|ransom|trojan|malware|payload|defender|sentinel|powershell|windows|microsoft|onlogon|minidump|credential|lsass|oauth|kerberos|updater/i;
+export const NOT_NAMES = /mimikatz|cobalt|ransom|trojan|malware|payload|defender|sentinel|powershell|windows|microsoft|onlogon|minidump|credential|lsass|oauth|kerberos|updater/i;
 
 export function plausible({ t, v }) {
   if (v.length < 3 || v.length > 120 || v.includes('[[') || v.includes('DV:') || isCommon(v) || FILE.test(v) || /^(?:-|\/\w+$|[A-Za-z]:\\)/.test(v)) return false;
@@ -80,14 +81,25 @@ export function spans(text, { t, v }) {
 }
 
 export class Reviewer {
+  /** transport: a Tagger, or (system, user) => answer text of a chat model. */
   constructor(llm, transport = httpTransport(llm)) {
     this.llm = llm;
-    this.ask = transport;
+    this.groupChars = transport.groupChars ?? llm.batchChars;
+    this.parallel = transport.parallel ?? llm.parallel;
+    // parts -> entities per part. A chat model sees a batch as one text.
+    this.tag = transport.run ? parts => transport.run(parts) : async parts => {
+      const ents = parseAnswer(await transport(SYSTEM, parts.join('\n'))).filter(plausible);
+      return parts.map(() => ents);
+    };
     this.cache = new Map();      // text -> entities
   }
 
-  /** texts -> { found: Map(text -> entities), failed: Set(text), error } */
-  async review(texts) {
+  /**
+   * texts -> { found: Map(text -> entities), failed: Set(text), error }
+   * extra: paths and command lines. They are read last, within llm.extraChars, for names of people
+   * and companies only: options and versions look like logins and passwords to a model.
+   */
+  async review(texts, extra = []) {
     const found = new Map(), failed = new Set();
     let error = null, budget = this.llm.maxChars;
     const todo = [];
@@ -96,13 +108,20 @@ export class Reviewer {
       else if ((budget -= t.length) < 0) { failed.add(t); error ??= `more than ${this.llm.maxChars} characters of new free text in one result`; }
       else todo.push(t);
     }
+    const own = new Set(texts);
+    let spare = this.llm.extraChars;
+    for (const t of new Set(extra)) {
+      if (own.has(t)) continue;
+      if (this.cache.has(t)) found.set(t, this.cache.get(t));
+      else if ((spare -= t.length) >= 0) todo.push(t);
+    }
     const batches = [];
     for (const t of todo) {
       // Long texts are cut with an overlap, so a name on the seam is whole in one of the parts.
       for (let i = 0; i < t.length; i += this.llm.batchChars - 100) {
         const part = t.slice(i, i + this.llm.batchChars);
         const last = batches.at(-1);
-        if (last && last.size + part.length < this.llm.batchChars) { last.parts.push([t, part]); last.size += part.length; }
+        if (last && last.size + part.length < this.groupChars) { last.parts.push([t, part]); last.size += part.length; }
         else batches.push({ size: part.length, parts: [[t, part]] });
         if (i + this.llm.batchChars >= t.length) break;
       }
@@ -114,8 +133,16 @@ export class Reviewer {
       if (!dead && Date.now() > deadline) { dead = true; error = 'out of time for one call; what was reviewed is remembered, so repeating the same call continues'; }
       if (dead) { for (const [t] of b.parts) failed.add(t); return; }
       try {
-        const ents = parseAnswer(await this.ask(SYSTEM, b.parts.map(([, p]) => p.replace(/\s*\n\s*/g, ' ')).join('\n'))).filter(plausible);
-        for (const t of new Set(b.parts.map(p => p[0]))) got.get(t).push(...ents.flatMap(e => spans(t, e).filter(v => !v.includes('DV:')).map(v => ({ t: e.t, v }))));
+        const ents = await this.tag(b.parts.map(([, p]) => p.replace(/\s*\n\s*/g, ' ')));
+        const seen = new Set();
+        b.parts.forEach(([t], i) => {
+          for (const e of ents[i]) {
+            const k = JSON.stringify([t, e.t, e.v]);
+            if (seen.has(k)) continue;
+            seen.add(k);
+            got.get(t).push(...spans(t, e).filter(v => !v.includes('DV:')).map(v => ({ t: e.t, v })));
+          }
+        });
       } catch (e) {
         error = e.name === 'TimeoutError' ? 'local model timed out' : e.cause?.code === 'ECONNREFUSED' ? `no local model server at ${this.llm.baseUrl}` : e instanceof SyntaxError ? 'local model answer was not valid JSON' : e.message;
         for (const [t] of b.parts) failed.add(t);
@@ -123,9 +150,14 @@ export class Reviewer {
       }
     };
     const queue = batches.values();
-    await Promise.all(Array.from({ length: this.llm.parallel }, async () => { for (const b of queue) await one(b); }));
+    await Promise.all(Array.from({ length: this.parallel }, async () => { for (const b of queue) await one(b); }));
     for (const [t, ents] of got) if (!failed.has(t)) { found.set(t, ents); this.cache.set(t, ents); }
     while (this.cache.size > 20000) this.cache.delete(this.cache.keys().next().value);
-    return { found, failed, error };
+    for (const t of extra) {
+      if (own.has(t)) continue;
+      failed.delete(t);
+      if (found.has(t)) found.set(t, found.get(t).filter(e => ['PER', 'ORG', 'ADDR'].includes(e.t)));
+    }
+    return { found, failed, error: failed.size || !own.size ? error : null };
   }
 }

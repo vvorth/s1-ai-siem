@@ -21,11 +21,16 @@ export const DEFAULTS = {
     // required: free text the model could not review is withheld. best_effort: it is sent after the
     // rules only. off: rules only.
     mode: 'required',
+    engine: 'gliner',          // gliner: the bundled tagger. openai: a chat model on a local server (LM Studio)
+    threshold: 0.3,            // gliner: lower finds more and masks more by mistake
+    idleMs: 600000,            // gliner: unload after this long without work
+    // The next four are for engine "openai".
     baseUrl: 'http://127.0.0.1:1234/v1',
     model: 'google/gemma-3-4b',
-    batchChars: 400,           // small batches: a small model skips items in long ones
     parallel: 3,
-    maxChars: 40000,           // per tool result, after de-duplication
+    batchChars: 400,           // text is cut into parts of this size: a small model skips items in long ones
+    maxChars: 100000,          // per tool result, after de-duplication
+    extraChars: 10000,         // more for paths and command lines, which strict mode covers anyway
     timeoutMs: 30000,          // per batch
     deadlineMs: 45000,         // per tool result; many MCP clients give up after 60 s
   },
@@ -39,6 +44,9 @@ export function loadConfig(path = process.env.S1_PRIVACY_CONFIG || join(vaultHom
   for (const k of Object.keys(raw.llm ?? {})) if (!(k in DEFAULTS.llm)) throw new Error(`unknown setting "llm.${k}" in ${path}`);
   const cfg = { ...DEFAULTS, ...raw, llm: { ...DEFAULTS.llm, ...raw.llm } };
   if (!['required', 'best_effort', 'off'].includes(cfg.llm.mode)) throw new Error('llm.mode must be required, best_effort or off');
+  if (!['gliner', 'openai'].includes(cfg.llm.engine)) throw new Error('llm.engine must be gliner or openai');
+  if (raw.llm && !raw.llm.engine && (raw.llm.model || raw.llm.baseUrl)) throw new Error('llm.model and llm.baseUrl need "engine": "openai"');
+  if (!(cfg.llm.threshold > 0 && cfg.llm.threshold < 1)) throw new Error('llm.threshold must be between 0 and 1');
   if (!['mask', 'keep'].includes(cfg.publicIps)) throw new Error('publicIps must be mask or keep');
   if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(cfg.case)) throw new Error('case must match [a-z0-9][a-z0-9-]{1,62}');
   assertLocal(cfg.llm);

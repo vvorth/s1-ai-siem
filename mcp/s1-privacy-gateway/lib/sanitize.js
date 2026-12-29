@@ -73,11 +73,9 @@ export class Sanitizer {
     // 3. The local model on the free text that is left.
     let note = null, withheld = new Set(), found = new Map();
     if (this.reviewer && review.length + covered.length) {
-      // Text strict mode covers comes last and is never withheld: the model is a bonus there.
-      const r = await this.reviewer.review([...review, ...covered]);
+      // Text strict mode covers is never withheld: the model is a bonus there.
+      const r = await this.reviewer.review(review, covered);
       found = r.found;
-      const only = new Set(review);
-      r.failed = new Set([...r.failed].filter(t => only.has(t)));
       if (r.failed.size) {
         if (this.cfg.llm.mode === 'required') withheld = r.failed;
         note = `Privacy gateway: ${r.failed.size} free-text value(s) ${withheld.size ? 'withheld' : 'checked by rules only'} (${r.error}).`
@@ -91,7 +89,9 @@ export class Sanitizer {
         if (typeof v !== 'string' || type === 'CUR') return v;
         if (type === 'TEXT') {
           if (withheld.has(v)) return WITHHELD;
-          for (const e of [...(found.get(v) ?? [])].sort((a, b) => b.v.length - a.v.length)) {
+          // Processes in this result and allowed values stay readable whatever the model thinks.
+          const ents = (found.get(v) ?? []).filter(e => !(e.v.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).every(harmless));
+          for (const e of ents.sort((a, b) => b.v.length - a.v.length)) {
             const strong = e.t === 'PER' && /^\p{Lu}[\p{L}'\u2019-]+(?:\s\p{Lu}[\p{L}'\u2019.-]*)+$/u.test(e.v);
             v = replaceAll(v, e.v, this.vault.handle(e.t, e.v, { soft: !strong }));
           }

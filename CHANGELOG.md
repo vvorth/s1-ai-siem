@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added - s1-privacy-gateway: mask tenant data before a cloud model sees it
 
-- `mcp/s1-privacy-gateway/`: a local MCP relay in front of `s1-secops-mcp`. It replaces personal data, internal names and secrets in results with stable handles, using rules, names learned from the results themselves and a small local model, masks unrecognised words in paths and command lines, and fills the real values back into tool arguments.
+- `mcp/s1-privacy-gateway/`: a local MCP relay in front of `s1-secops-mcp`. It replaces personal data, internal names and secrets in results with stable handles, using rules, names learned from the results themselves and a small local model (GLiNER2-PII by default, or a chat model in LM Studio), masks unrecognised words in paths and command lines, and fills the real values back into tool arguments.
 
 ### Added - community detection: Windows Attrib Setting System and Hidden Attributes on a User-Writable Path (DarkComet-Style)
 

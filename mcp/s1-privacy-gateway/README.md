@@ -5,7 +5,7 @@ masked before they leave; handles the model sends back are turned into real valu
 
 ```
 Claude  <-- handles --  s1-privacy-gateway  <-- real data --  s1-secops-mcp (node or OrbStack)  <->  SentinelOne
-        -- handles -->   rules + LM Studio    -- real data -->
+        -- handles -->   rules + local model  -- real data -->
 ```
 
 ```
@@ -15,7 +15,7 @@ Claude asks           src.process.user contains '[[DV:ACC:ocfn2a]]'
 SentinelOne receives  src.process.user contains 'j.hartley'
 ```
 
-It has no npm dependencies. It is built on [DataVault](https://github.com/vvorth/datavault-kit): same handle format,
+It has no npm dependencies; the local model needs Python. It is built on [DataVault](https://github.com/vvorth/datavault-kit): same handle format,
 same on-disk case, and adapted detection rules (MIT, Copyright (c) 2026 igrbtn).
 
 ## What is masked
@@ -26,9 +26,9 @@ same on-disk case, and adapted detection rules (MIT, Copyright (c) 2026 igrbtn).
 | Rules | passwords, keys and tokens on command lines, cards, IBANs, IDs, phones, emails, IPs, MACs, SIDs, home folders, internal host names; `-EncodedCommand` is decoded first |
 | Passive discovery | anything seen in a typed field is masked everywhere else from then on, parts included: `dana.whitfield@corp.acme.com` also teaches `Whitfield` and `acme`. The gateway never sends queries of its own |
 | Strict mode | in paths, file names and command lines, every word that is not known to be harmless becomes a reversible `UNK` handle |
-| Local model | names, companies and addresses in free text |
+| Local model | names, companies, logins, addresses and passwords in free text |
 
-Kept readable: hashes, process names, system paths, public domains and URLs, SID endings (`-500`), built-in accounts.
+Kept readable: hashes, CVE, KB and ATT&CK numbers, well-known malware and tool names (`lib/evidence.txt`), process names, system paths, public domains and URLs, SID endings (`-500`), built-in accounts.
 
 - The same value always gets the same handle, in every session.
 - **Secrets and card numbers are one-way.** Only a keyed digest is stored, so they cannot be restored or searched for.
@@ -43,20 +43,20 @@ Kept readable: hashes, process names, system paths, public domains and URLs, SID
   Claude Desktop has no such hook, so do not paste raw data there.
 - **Other tools.** Only the server behind the gateway is masked. Remove the direct `s1-secops-mcp` entry.
 - **Everything, always.** In paths and command lines, strict mode alone masked 545 of 575 planted names; the rest were
-  ordinary words (Hall, Green, Wood) or two letters long. Names in prose, such as ticket notes, depend on a small model
-  until they have been seen in a field: on 14 new lines Gemma 3 4B found 10 of 12 values.
+  ordinary words (Hall, Green, Wood) or two letters long. Names in prose, such as ticket notes, depend on the local
+  model until they have been seen in a field (see [Local model](#local-model)).
 - This is pseudonymisation. Under GDPR the masked data is still personal data while the store exists.
 
 ## Setup
 
 Needs Node 24 or later and a configured `s1-secops-mcp`.
 
-1. In LM Studio, download `google/gemma-3-4b` (3 GB) and start the server.
-2. If its server requires an API token, create one and store it in the keychain (you are asked for the value):
+1. Install the local model. It needs Python 3.12 or later, downloads about 1.5 GB and uses 2.3 GB in
+   `~/DataVault/tagger`. Versions and model checksums are pinned:
    ```bash
-   security add-generic-password -s s1-privacy-gateway -a lmstudio -w
+   node mcp/s1-privacy-gateway/index.js setup
    ```
-3. Optional: create `~/DataVault/siem-gateway.json`. Names are learned as results pass through, so this only covers the
+2. Optional: create `~/DataVault/siem-gateway.json`. Names are learned as results pass through, so this only covers the
    time before a name is first seen in a field:
    ```json
    {
@@ -64,11 +64,11 @@ Needs Node 24 or later and a configured `s1-secops-mcp`.
      "alwaysMask": [{ "type": "DOM", "value": "ACME" }, { "type": "ORG", "value": "Acme Corporation" }]
    }
    ```
-4. Check it:
+3. Check it:
    ```bash
    node mcp/s1-privacy-gateway/index.js doctor
    ```
-5. Point the MCP client at the gateway. Use the same entry in Claude Desktop (`claude_desktop_config.json`) and
+4. Point the MCP client at the gateway. Use the same entry in Claude Desktop (`claude_desktop_config.json`) and
    LM Studio (`~/.lmstudio/mcp.json`):
    ```json
    {
@@ -82,8 +82,8 @@ Needs Node 24 or later and a configured `s1-secops-mcp`.
    }
    ```
    With OrbStack or Docker, put the launcher after `--` instead: `"/ABS/mcp/docker/s1-secops-mcp-launch.sh"`.
-   Run the gateway itself on the Mac, not in a container: containers have no GPU, and only a loopback model is accepted.
-6. In Claude Code, also deny access to `~/DataVault` (see DataVault's `examples/claude-settings.json`).
+   Run the gateway itself on the Mac, not in a container: the sandbox around the local model is a macOS feature.
+5. In Claude Code, also deny access to `~/DataVault` (see DataVault's `examples/claude-settings.json`).
 
 ## Reading reports
 
@@ -106,17 +106,39 @@ pbpaste | node mcp/s1-privacy-gateway/index.js reveal
 | `allowOutputFiles` | `false` | |
 | `externalTools`, `staticTools` | see `lib/config.js` | |
 | `llm.mode` | `required` | `best_effort` sends unreviewed text after the rules, `off` uses rules only |
-| `llm.model`, `llm.baseUrl` | `google/gemma-3-4b`, LM Studio | any loopback OpenAI-compatible server |
-| `llm.deadlineMs`, `llm.maxChars` | `45000`, `40000` | per result; reviewed text is remembered, so a repeated call continues |
+| `llm.engine` | `gliner` | `openai` uses a chat model on a local server instead |
+| `llm.threshold` | `0.3` | lower finds more and masks more by mistake |
+| `llm.idleMs` | `600000` | unload the model after this long without work |
+| `llm.model`, `llm.baseUrl` | `google/gemma-3-4b`, LM Studio | for `openai`: any loopback OpenAI-compatible server |
+| `llm.deadlineMs`, `llm.maxChars` | `45000`, `100000` | per result; reviewed text is remembered, so a repeated call continues |
 
 The store (`~/DataVault/cases/siem/vault.sqlite`, mode 0600) maps handles to real values: treat it like the logs
 themselves and keep FileVault on. `purge --days 30` forgets values not seen for 30 days.
+
+## Local model
+
+The default is [GLiNER2-PII](https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi) (0.3B, Apache-2.0). It
+labels words in the text and writes none of its own. It is started on first use (about 6 s), stops after ten idle
+minutes, and peaked at 2.9 GB of memory. It talks over a pipe, gets no credentials, and on macOS a sandbox blocks its
+network access and file writes.
+
+Whole gateway on 140 short lines written for this test, in ten languages: 80 of 81 planted values masked. Of the clean
+lines, 1 of 66 was touched, after the word lists were extended with threat names those lines had shown to be missing.
+Before that, 10 of 15 lines with less common malware or product names were touched. Such names are masked reversibly;
+add the ones you need to `allow`. 1,000 rows with 1,000 different notes took 24 s, 300 took 10 s.
+
+To use a chat model in LM Studio instead, download `google/gemma-3-4b`, start the server and set
+`"llm": { "engine": "openai" }`. It found 32 of 41 values where GLiNER2-PII found 40. If the server requires a token:
+
+```bash
+security add-generic-password -s s1-privacy-gateway -a lmstudio -w
+```
 
 ## Word list
 
 `lib/vocab.txt` holds the harmless words, generated by `scripts/build-vocab.mjs` from this repository's public content
 plus `scripts/vocab-extra.txt`. On macOS the system dictionary is used as well.
-On 14 fresh command lines, 11 of 115 words were masked needlessly, mostly rare tool names (`esentutl`, `choco`). A process
+On 14 fresh command lines, 11 of 115 words were masked needlessly, mostly rare tool names, which have since been added. A process
 name that is in the same result stays readable.
 
 ## Tests

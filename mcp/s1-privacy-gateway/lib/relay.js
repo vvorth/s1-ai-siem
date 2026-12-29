@@ -117,7 +117,7 @@ export class Relay {
     const say = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
     if (name === 'privacy_status') {
       const model = this.cfg.llm.mode === 'off' ? 'off' : (await this.sanitizer.reviewer.review([`status check ${Date.now()}`])).error ?? 'ok';
-      return say(JSON.stringify({ localModel: model, mode: this.cfg.llm.mode, model: this.cfg.llm.model, handles: this.vault.counts() }, null, 2));
+      return say(JSON.stringify({ localModel: model, mode: this.cfg.llm.mode, model: this.cfg.llm.engine === 'gliner' ? 'GLiNER2-PII' : this.cfg.llm.model, handles: this.vault.counts() }, null, 2));
     }
     if (typeof args.text !== 'string') return say('Error: text is required', true);
     const { text, count } = reveal(this.vault, args.text);

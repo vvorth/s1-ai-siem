@@ -472,6 +472,7 @@ authenticates
 authentication
 authentications
 authenticator
+authority
 authorized
 auto
 autoagent
@@ -956,6 +957,8 @@ children
 chips
 chisel
 chmod
+choco
+chocolatey
 choice
 choices
 choose
@@ -967,6 +970,7 @@ chown
 chr
 chrome
 chronological
+chroot
 chunk
 chunks
 chying
@@ -3308,6 +3312,7 @@ kql
 kubectl
 kubernetes
 kwargs
+kworker
 lab
 label
 labeled
@@ -3725,6 +3730,7 @@ mimikatz
 min
 mind
 mine
+minecraft
 mined
 miner
 miners

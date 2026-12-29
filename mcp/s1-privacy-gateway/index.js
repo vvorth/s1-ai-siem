@@ -4,12 +4,14 @@ import { loadConfig, vaultHome } from './lib/config.js';
 import { Vault } from './lib/vault.js';
 import { Sanitizer } from './lib/sanitize.js';
 import { Reviewer } from './lib/llm.js';
+import { MODEL, Tagger, setup } from './lib/tagger.js';
 import { reveal } from './lib/rehydrate.js';
 import { runStdio } from './lib/relay.js';
 
 const HELP = `s1-privacy-gateway: masks MCP results before a cloud model sees them
 
   s1-privacy-gateway run -- <command> [args...]   Relay to an MCP server (what the MCP client launches)
+  s1-privacy-gateway setup [--from DIR]           Install the local model (about 1.5 GB to download)
   s1-privacy-gateway mask   < file                Show what the cloud model would see (JSON or text)
   s1-privacy-gateway reveal < file                Replace handles with real values, for you
   s1-privacy-gateway doctor                       Check the settings, the store and the local model
@@ -22,10 +24,11 @@ const [cmd, ...rest] = process.argv.slice(2);
 process.umask(0o077);
 
 async function main() {
-  if (!['run', 'mask', 'reveal', 'doctor', 'purge'].includes(cmd)) { process.stdout.write(HELP); process.exitCode = cmd && !/^(-h|--help|help)$/.test(cmd) ? 2 : 0; return; }
+  if (!['run', 'setup', 'mask', 'reveal', 'doctor', 'purge'].includes(cmd)) { process.stdout.write(HELP); process.exitCode = cmd && !/^(-h|--help|help)$/.test(cmd) ? 2 : 0; return; }
   const cfg = loadConfig();
+  if (cmd === 'setup') return setup({ from: rest.includes('--from') ? rest[rest.indexOf('--from') + 1] : undefined });
   const vault = new Vault(vaultHome(), cfg.case);
-  const sanitizer = new Sanitizer(vault, cfg, cfg.llm.mode === 'off' ? null : new Reviewer(cfg.llm));
+  const sanitizer = new Sanitizer(vault, cfg, cfg.llm.mode === 'off' ? null : new Reviewer(cfg.llm, cfg.llm.engine === 'gliner' ? new Tagger(cfg.llm) : undefined));
   if (cmd === 'run') {
     const command = rest[0] === '--' ? rest.slice(1) : rest;
     if (!command.length) throw new Error('run needs a command: run -- node /path/to/s1-secops-mcp/index.js');
@@ -51,7 +54,7 @@ async function main() {
       const t = Date.now();
       const r = await sanitizer.reviewer.review([probe]);
       const ok = !r.error && r.found.get(probe)?.some(e => e.v.includes('Gonzalez'));
-      console.log(`Local model:  ${cfg.llm.model}: ${r.error ?? (ok ? `ok, ${Date.now() - t} ms` : 'answers, but missed a plain name: choose another model')}`);
+      console.log(`Local model:  ${cfg.llm.engine === 'gliner' ? MODEL : cfg.llm.model}: ${r.error ?? (ok ? `ok, ${Date.now() - t} ms` : 'answers, but missed a plain name: choose another model')}`);
       if (!ok) process.exitCode = 1;
     }
   }

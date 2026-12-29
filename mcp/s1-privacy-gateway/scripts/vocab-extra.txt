@@ -36,3 +36,4 @@ zone identifier recycle bin volume information harddiskvolume globalroot device 
 users user home homes profiles mnt media volumes tmp opt srv www nginx apache mysql postgres postgresql redis mongodb
 jenkins gitlab github bitbucket vscode intellij pycharm visual studio sdk framework runtime redistributable vcredist
 mojom csproj vbproj sln dde recoveryenabled bootstatuspolicy ignoreallfailures vmusr root
+chroot kworker choco chocolatey minecraft authority scattered
