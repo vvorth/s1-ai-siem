@@ -117,8 +117,15 @@ entry, which would bypass the gateway:
 claude mcp remove -s user sentinelone
 ```
 
-Then take the `MessageDisplay` and `UserPromptSubmit` entries that call this gateway out of `~/.claude/settings.json`, but
-keep the deny rules. Restart the app: open sessions keep their old connection.
+Then:
+
+1. Take the `MessageDisplay` and `UserPromptSubmit` entries that call this gateway out of `~/.claude/settings.json`, but
+   keep the deny rules.
+2. Remove `sentinelone` from `~/Library/Application Support/Claude/claude_desktop_config.json` if it is there. The desktop
+   app loads that file into regular chats **and into every local Code tab session**, whatever the folder.
+3. Quit the app with Cmd+Q and open it again: open sessions keep their old connection.
+
+To check, ask "Do you have any SentinelOne tools?" in a regular chat (no) and in a new session in `~/s1-triage` (yes).
 
 **To undo it all:** `cd ~/s1-triage && claude mcp remove -s local sentinelone`, then delete the folder.
 
@@ -171,6 +178,7 @@ Ask in plain language, with a time range and a number:
 | What you see | What to do |
 |---|---|
 | Anything unclear | Run `doctor` first |
+| SentinelOne works outside `~/s1-triage` | An entry is left in `claude_desktop_config.json` or for all projects, or the app was not restarted: see [One folder for triage](#one-folder-for-triage) |
 | Claude has no SentinelOne tools | The session is not in `~/s1-triage`, or was open before the setup. Start a new one there |
 | Handles instead of names | Is it a [Claude Code session](#why-a-claude-code-session) in `~/s1-triage`, and did you trust the folder? Tool results, passwords and cards always stay handles. To read a text now, copy it and run `pbpaste \| node mcp/s1-privacy-gateway/index.js reveal` |
 | Rules or hooks do nothing | `~/.claude/settings.json` is not valid JSON, so all of it is ignored: remove `//` comments and any comma after a last item |
@@ -213,7 +221,8 @@ Kept readable: hashes, CVE, KB and ATT&CK numbers, well-known malware and tool n
 ## Other clients
 
 **Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json`) and **LM Studio**
-(`~/.lmstudio/mcp.json`) use the same entry. Results are masked, but you see handles ([why](#why-a-claude-code-session))
+(`~/.lmstudio/mcp.json`) use the same entry. In Claude Desktop this undoes the [one-folder setup](#one-folder-for-triage):
+the entry also reaches every Code tab session. Results are masked, but you see handles ([why](#why-a-claude-code-session))
 and nothing checks what you type. Give the full path of `node` if the app cannot find it:
 
 ```json
