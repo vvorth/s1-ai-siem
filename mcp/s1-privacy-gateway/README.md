@@ -38,8 +38,8 @@ Kept readable: hashes, CVE, KB and ATT&CK numbers, well-known malware and tool n
 
 ## What it does not cover
 
-- **What you type.** An MCP server never sees your prompt. In Claude Code, install DataVault's `hook-prompt` hook: it
-  reads this gateway's store and blocks prompts that contain known values, offering the same text with handles.
+- **What you type.** An MCP server never sees your prompt. In Claude Code, install the
+  `hook-prompt` hook ([below](#real-names-on-your-screen-claude-code)), which blocks prompts that contain known values.
   Claude Desktop has no such hook, so do not paste raw data there.
 - **Other tools.** Only the server behind the gateway is masked. Remove the direct `s1-secops-mcp` entry.
 - **Everything, always.** In paths and command lines, strict mode alone masked 545 of 575 planted names; the rest were
@@ -84,6 +84,27 @@ Needs Node 24 or later and a configured `s1-secops-mcp`.
    With OrbStack or Docker, put the launcher after `--` instead: `"/ABS/mcp/docker/s1-secops-mcp-launch.sh"`.
    Run the gateway itself on the Mac, not in a container: the sandbox around the local model is a macOS feature.
 5. In Claude Code, also deny access to `~/DataVault` (see DataVault's `examples/claude-settings.json`).
+
+## Real names on your screen (Claude Code)
+
+Two hooks for `~/.claude/settings.json` let you read names while the model still gets handles. Merge them into an existing
+`hooks` block and start a new session:
+
+```json
+{
+  "hooks": {
+    "MessageDisplay": [{ "hooks": [{ "type": "command", "command": "node '/ABS/mcp/s1-privacy-gateway/index.js' hook-display" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node '/ABS/mcp/s1-privacy-gateway/index.js' hook-prompt" }] }]
+  }
+}
+```
+
+- `hook-display` changes only what is drawn: the transcript and the model keep the handles. It covers Claude's messages, not
+  tool results. Passwords and cards stay handles, and so do values that could turn into a link or markup.
+- `hook-prompt` belongs with it, because someone who reads names will type names. It stops a prompt that contains a known
+  value and offers the same prompt with handles. It runs in every session and only knows values the gateway has seen.
+
+Regular Claude Desktop chats have no such hooks; use the ways below.
 
 ## Reading reports
 

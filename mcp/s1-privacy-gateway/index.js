@@ -6,6 +6,7 @@ import { Sanitizer } from './lib/sanitize.js';
 import { Reviewer } from './lib/llm.js';
 import { MODEL, Tagger, setup } from './lib/tagger.js';
 import { reveal } from './lib/rehydrate.js';
+import { display, guard } from './lib/hooks.js';
 import { checkLog, purgeLogs, readLog } from './lib/sentlog.js';
 import { runStdio } from './lib/relay.js';
 
@@ -16,6 +17,7 @@ const HELP = `s1-privacy-gateway: masks MCP results before a cloud model sees th
   s1-privacy-gateway mask   < file                Show what the cloud model would see (JSON or text)
   s1-privacy-gateway reveal < file                Replace handles with real values, for you
   s1-privacy-gateway log [FILE] [--check]         With "logSent": true: show what was sent, or look for known values in it
+  s1-privacy-gateway hook-display | hook-prompt   Claude Code hooks: show names on screen, stop names in prompts
   s1-privacy-gateway doctor                       Check the settings, the store and the local model
   s1-privacy-gateway purge --days N               Forget values not seen for N days
 
@@ -26,9 +28,14 @@ const [cmd, ...rest] = process.argv.slice(2);
 process.umask(0o077);
 
 async function main() {
-  if (!['run', 'setup', 'mask', 'reveal', 'log', 'doctor', 'purge'].includes(cmd)) { process.stdout.write(HELP); process.exitCode = cmd && !/^(-h|--help|help)$/.test(cmd) ? 2 : 0; return; }
+  if (!['run', 'setup', 'mask', 'reveal', 'log', 'hook-display', 'hook-prompt', 'doctor', 'purge'].includes(cmd)) { process.stdout.write(HELP); process.exitCode = cmd && !/^(-h|--help|help)$/.test(cmd) ? 2 : 0; return; }
   const cfg = loadConfig();
   if (cmd === 'setup') return setup({ from: rest.includes('--from') ? rest[rest.indexOf('--from') + 1] : undefined });
+  if (cmd.startsWith('hook-')) {
+    const answer = (cmd === 'hook-display' ? display : guard)(vaultHome(), cfg.case, JSON.parse(readFileSync(0, 'utf8')));
+    if (answer) process.stdout.write(JSON.stringify(answer));
+    return;
+  }
   const vault = new Vault(vaultHome(), cfg.case);
   const sanitizer = new Sanitizer(vault, cfg, cfg.llm.mode === 'off' ? null : new Reviewer(cfg.llm, cfg.llm.engine === 'gliner' ? new Tagger(cfg.llm) : undefined));
   if (cmd === 'run') {
@@ -74,4 +81,4 @@ async function main() {
   vault.close();
 }
 
-main().catch(e => { process.stderr.write(`s1-privacy-gateway: ${e.message}\n`); process.exit(1); });
+main().catch(e => { process.stderr.write(`s1-privacy-gateway: ${e.message}\n`); process.exit(cmd === 'hook-prompt' ? 2 : 1); });   // 2 blocks the prompt
