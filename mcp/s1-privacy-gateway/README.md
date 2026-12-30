@@ -95,6 +95,22 @@ pbpaste | node mcp/s1-privacy-gateway/index.js reveal
 
 `mask` does the opposite: it shows what Claude would see for a file you pipe in.
 
+## Checking what was sent
+
+For a test, set `"logSent": true` in `siem-gateway.json` and restart the MCP client. Every message to and from the client
+is then also written, byte for byte, to `~/DataVault/cases/siem/log/` (one file per run, mode 0600).
+
+```bash
+node mcp/s1-privacy-gateway/index.js log             # the newest log, readable
+node mcp/s1-privacy-gateway/index.js log --check     # values the gateway knows now that were sent in clear
+```
+
+`--check` finds a name that went out before it was first seen in a field, and prints its handle; add `| node
+mcp/s1-privacy-gateway/index.js reveal` to see the value. It cannot find values the gateway never recognised, names only
+the local model found, or secrets, which are not stored. For those, read the log.
+
+The log holds whatever was missed in clear, so turn it off after testing. `purge --days N` also deletes logs that old.
+
 ## Settings
 
 | Key | Default | |
@@ -104,6 +120,7 @@ pbpaste | node mcp/s1-privacy-gateway/index.js reveal
 | `strict` | `true` | `false` turns strict mode off. Words masked for no reason go in `allow` |
 | `publicIps` | `mask` | `keep` shows public addresses |
 | `allowOutputFiles` | `false` | |
+| `logSent` | `false` | see above |
 | `externalTools`, `staticTools` | see `lib/config.js` | |
 | `llm.mode` | `required` | `best_effort` sends unreviewed text after the rules, `off` uses rules only |
 | `llm.engine` | `gliner` | `openai` uses a chat model on a local server instead |

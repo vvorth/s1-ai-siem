@@ -13,6 +13,7 @@ export const DEFAULTS = {
   strict: true,                // mask unrecognised words in paths, file names and command lines
   publicIps: 'mask',           // mask | keep
   allowOutputFiles: false,     // outputFile/outputDir write RAW data to disk where an agent could read it
+  logSent: false,              // testing: keep a copy of everything exchanged with the client (lib/sentlog.js)
   // Tools whose arguments leave SentinelOne for a third party: only public IP handles are filled in.
   externalTools: ['ti_vt_lookup', 'ti_vt_relationship', 'ti_shodan_host', 'ti_shodan_dns'],
   // Tools that return bundled reference text, not tenant data: known values are still masked.
@@ -49,6 +50,7 @@ export function loadConfig(path = process.env.S1_PRIVACY_CONFIG || join(vaultHom
   if (!(cfg.llm.threshold > 0 && cfg.llm.threshold < 1)) throw new Error('llm.threshold must be between 0 and 1');
   if (!['mask', 'keep'].includes(cfg.publicIps)) throw new Error('publicIps must be mask or keep');
   if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(cfg.case)) throw new Error('case must match [a-z0-9][a-z0-9-]{1,62}');
+  if (typeof cfg.logSent !== 'boolean') throw new Error('logSent must be true or false');
   assertLocal(cfg.llm);
   return cfg;
 }

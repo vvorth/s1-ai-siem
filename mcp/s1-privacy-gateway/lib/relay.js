@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseExact } from './json.js';
+import { openLog } from './sentlog.js';
 import { rehydrate, reveal, RehydrateError } from './rehydrate.js';
 
 export const INSTRUCTIONS = `PRIVACY GATEWAY: results from this server have personal data, internal names and secrets replaced by handles such as [[DV:ACC:k3f9qa]].
@@ -117,7 +118,7 @@ export class Relay {
     const say = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
     if (name === 'privacy_status') {
       const model = this.cfg.llm.mode === 'off' ? 'off' : (await this.sanitizer.reviewer.review([`status check ${Date.now()}`])).error ?? 'ok';
-      return say(JSON.stringify({ localModel: model, mode: this.cfg.llm.mode, model: this.cfg.llm.engine === 'gliner' ? 'GLiNER2-PII' : this.cfg.llm.model, handles: this.vault.counts() }, null, 2));
+      return say(JSON.stringify({ localModel: model, mode: this.cfg.llm.mode, model: this.cfg.llm.engine === 'gliner' ? 'GLiNER2-PII' : this.cfg.llm.model, loggingToDisk: this.cfg.logSent, handles: this.vault.counts() }, null, 2));
     }
     if (typeof args.text !== 'string') return say('Error: text is required', true);
     const { text, count } = reveal(this.vault, args.text);
@@ -142,12 +143,14 @@ function queryOf(args) {
 
 export function runStdio({ vault, cfg, sanitizer, command }) {
   const log = m => process.stderr.write(`[s1-privacy-gateway] ${m}\n`);
+  const sent = cfg.logSent ? openLog(vault, log) : null;
+  if (sent) log(`logging everything sent to the client: ${sent.file}`);
   const { LM_API_TOKEN: _, ...env } = process.env;
   const child = spawn(command[0], command.slice(1), { env, stdio: ['pipe', 'pipe', 'inherit'] });
-  const write = stream => msg => stream.write(JSON.stringify(msg) + '\n');
-  const relay = new Relay({ vault, cfg, sanitizer, log, toClient: write(process.stdout), toServer: write(child.stdin) });
+  const toClient = msg => { const l = JSON.stringify(msg); sent?.add('claude', l); process.stdout.write(l + '\n'); };
+  const relay = new Relay({ vault, cfg, sanitizer, log, toClient, toServer: msg => child.stdin.write(JSON.stringify(msg) + '\n') });
   const fail = e => log(`internal error: ${e.name}`);
-  createInterface({ input: process.stdin }).on('line', l => { if (l.trim()) relay.fromClient(l).catch(fail); }).on('close', () => child.stdin.end());
+  createInterface({ input: process.stdin }).on('line', l => { if (!l.trim()) return; sent?.add('gateway', l); relay.fromClient(l).catch(fail); }).on('close', () => child.stdin.end());
   let work = Promise.resolve();
   // One result at a time: the local model is the bottleneck, and order is kept.
   createInterface({ input: child.stdout }).on('line', l => { if (l.trim()) work = work.then(() => relay.fromServer(l)).catch(fail); });
