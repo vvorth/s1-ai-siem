@@ -18,6 +18,105 @@ SentinelOne receives  src.process.user contains 'j.hartley'
 It has no npm dependencies; the local model needs Python. It is built on [DataVault](https://github.com/vvorth/datavault-kit): same handle format,
 same on-disk case, and adapted detection rules (MIT, Copyright (c) 2026 igrbtn).
 
+## Quick start (macOS, Claude Code)
+
+Run everything in your own terminal, from the root of this repository, not in a chat. You need Node 24 or later and Python 3.12 or later.
+
+**1. Install the local model.** It downloads about 1.5 GB and uses 2.3 GB in `~/DataVault/tagger`. Versions and
+checksums are pinned.
+
+```bash
+node mcp/s1-privacy-gateway/index.js setup
+```
+
+**2. Store the SentinelOne credentials.** In the console, go to **Settings > Users > Service Users > Create Service User**.
+Give it the Viewer role, one account or site if possible, and a short expiry, and copy the API token. Then store the
+token and your console URL in the keychain (press Enter to skip the optional values) and check the result:
+
+```bash
+node mcp/s1-secops-mcp/index.js setup
+```
+```bash
+node mcp/s1-secops-mcp/index.js status
+```
+
+The server is read-only unless you change that. More: [credentials](../../plugins/s1-secops-skills/docs/credentials.md).
+
+**3. Connect Claude Code.** If `claude mcp list` shows an `s1-secops-mcp` entry, remove it: it bypasses the gateway.
+
+```bash
+claude mcp add -s user sentinelone -- node "$PWD/mcp/s1-privacy-gateway/index.js" run -- node "$PWD/mcp/s1-secops-mcp/index.js"
+```
+
+**4. Make a folder for triage** and always work from it:
+
+```bash
+node mcp/s1-privacy-gateway/index.js triage ~/s1-triage
+```
+
+Its settings show you real names in Claude's answers, stop prompts that contain known names, and switch the shell off.
+**Do not triage from this repository:** it holds scripts that read the token from the keychain and query the tenant
+without masking, and Claude Code could run them.
+
+**5. Turn on the log for the first days:** create `~/DataVault/siem-gateway.json` with
+
+```json
+{ "logSent": true }
+```
+
+**6. Check it.** Every line should be fine and the model should say `ok`:
+
+```bash
+node mcp/s1-privacy-gateway/index.js doctor
+```
+
+**7. Try it.** Open `~/s1-triage` in Claude Code (Code tab of the desktop app, or `claude` in a terminal), start a new
+session and ask:
+
+> Check the SentinelOne privacy gateway status.
+
+> Using SentinelOne, list the 5 newest alerts from the last 3 weeks.
+
+Then look at [what was sent](#checking-what-was-sent).
+
+## Daily use
+
+Ask in plain language, with a time range and a number:
+
+> List the open high and critical alerts from the last 3 weeks and triage the most serious one.
+
+> What else ran on that host in the hour before and after?
+
+> Write this up as a report I can read with real names.
+
+- **You see names, Claude sees handles.** Claude cannot tell you who a handle is, and may tell you that data is masked. That
+  is correct.
+- **Do not type real names.** A prompt with a known name is stopped, and you get the same prompt with handles to send. A
+  name the gateway has never seen is not stopped.
+- **If Claude asks for an account or site**, give the ID, not the name.
+- **Reports** go to `~/DataVault/cases/siem/out/`; Claude only gets the path.
+- **What you copy from the screen can contain real names.** Check before you paste it elsewhere.
+- **Reconnect after changing `siem-gateway.json`:** start a new session, or use `/mcp` in a terminal.
+
+| | Claude Code | Regular Claude Desktop chat |
+|---|---|---|
+| Results are masked | yes | yes |
+| Real names on your screen | yes | no, use reports |
+| Known names in prompts are stopped | yes | no |
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| Anything unclear | Run `doctor` first |
+| Codes instead of names | Only Claude's written answers are filled in, not tool results or regular chats. Passwords and cards always stay codes. Otherwise check that `doctor` reports valid Claude Code settings and start a new session. To read a text now, copy it and run `pbpaste \| node mcp/s1-privacy-gateway/index.js reveal` |
+| Rules or hooks do nothing | `~/.claude/settings.json` is not valid JSON, so all of it is ignored: remove `//` comments and any comma after a last item |
+| `withheld by the privacy gateway` | The local model could not check that text. Run `doctor`; ask for fewer rows |
+| Every prompt is stopped | An ordinary word is also a user name in your tenant, or the gateway's settings are broken (run `doctor`). Otherwise remove the `UserPromptSubmit` block from the settings |
+| Claude asks for a scope | The token reaches several accounts: give an account or site ID |
+| Harmless words shown to Claude as `UNK` | Add them to `allow` |
+| The log looks empty | Every session has its own log: `log --list` |
+
 ## What is masked
 
 | Layer | Finds |
@@ -38,101 +137,73 @@ Kept readable: hashes, CVE, KB and ATT&CK numbers, well-known malware and tool n
 
 ## What it does not cover
 
-- **What you type.** An MCP server never sees your prompt. In Claude Code, install the
-  `hook-prompt` hook ([below](#real-names-on-your-screen-claude-code)), which blocks prompts that contain known values.
+- **What you type.** An MCP server never sees your prompt. In Claude Code, the
+  `hook-prompt` hook ([below](#the-two-hooks)) stops prompts that contain known values.
   Claude Desktop has no such hook, so do not paste raw data there.
-- **Other tools.** Only the server behind the gateway is masked. Remove the direct `s1-secops-mcp` entry.
+- **Other tools.** Only the server behind the gateway is masked. Remove a direct `s1-secops-mcp` entry, and keep the shell
+  off where Claude works with the tenant (`triage` does).
 - **Everything, always.** In paths and command lines, strict mode alone masked 545 of 575 planted names; the rest were
   ordinary words (Hall, Green, Wood) or two letters long. Names in prose, such as ticket notes, depend on the local
   model until they have been seen in a field (see [Local model](#local-model)).
 - This is pseudonymisation. Under GDPR the masked data is still personal data while the store exists.
 
-## Setup
+## Other clients
 
-Needs Node 24 or later and a configured `s1-secops-mcp`.
-
-1. Install the local model. It needs Python 3.12 or later, downloads about 1.5 GB and uses 2.3 GB in
-   `~/DataVault/tagger`. Versions and model checksums are pinned:
-   ```bash
-   node mcp/s1-privacy-gateway/index.js setup
-   ```
-2. Optional: create `~/DataVault/siem-gateway.json`. Names are learned as results pass through, so this only covers the
-   time before a name is first seen in a field:
-   ```json
-   {
-     "internalDomains": ["acme.com", "acme.local"],
-     "alwaysMask": [{ "type": "DOM", "value": "ACME" }, { "type": "ORG", "value": "Acme Corporation" }]
-   }
-   ```
-3. Check it:
-   ```bash
-   node mcp/s1-privacy-gateway/index.js doctor
-   ```
-4. Point the MCP client at the gateway. Use the same entry in Claude Desktop (`claude_desktop_config.json`) and
-   LM Studio (`~/.lmstudio/mcp.json`):
-   ```json
-   {
-     "mcpServers": {
-       "sentinelone": {
-         "command": "node",
-         "args": ["/ABS/mcp/s1-privacy-gateway/index.js", "run", "--",
-                  "node", "/ABS/mcp/s1-secops-mcp/index.js"]
-       }
-     }
-   }
-   ```
-   With OrbStack or Docker, put the launcher after `--` instead: `"/ABS/mcp/docker/s1-secops-mcp-launch.sh"`.
-   Run the gateway itself on the Mac, not in a container: the sandbox around the local model is a macOS feature.
-5. In Claude Code, also deny access to `~/DataVault` (see DataVault's `examples/claude-settings.json`).
-
-## Real names on your screen (Claude Code)
-
-Two hooks for `~/.claude/settings.json` let you read names while the model still gets handles. Merge them into an existing
-`hooks` block and start a new session:
+**Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json`) and **LM Studio**
+(`~/.lmstudio/mcp.json`) use the same entry. Give the full path of `node` if the app cannot find it:
 
 ```json
 {
-  "hooks": {
-    "MessageDisplay": [{ "hooks": [{ "type": "command", "command": "node '/ABS/mcp/s1-privacy-gateway/index.js' hook-display" }] }],
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node '/ABS/mcp/s1-privacy-gateway/index.js' hook-prompt" }] }]
+  "mcpServers": {
+    "sentinelone": {
+      "command": "node",
+      "args": ["/ABS/mcp/s1-privacy-gateway/index.js", "run", "--",
+               "node", "/ABS/mcp/s1-secops-mcp/index.js"]
+    }
   }
 }
 ```
 
-- `hook-display` changes only what is drawn: the transcript and the model keep the handles. It covers Claude's messages, not
-  tool results. Passwords and cards stay handles, and so do values that could turn into a link or markup.
-- `hook-prompt` belongs with it, because someone who reads names will type names. It stops a prompt that contains a known
-  value and offers the same prompt with handles. It runs in every session and only knows values the gateway has seen.
+With OrbStack or Docker, put the launcher after `--` instead: `"/ABS/mcp/docker/s1-secops-mcp-launch.sh"`.
+Run the gateway itself on the Mac, not in a container: the sandbox around the local model is a macOS feature.
 
-Regular Claude Desktop chats have no such hooks; use the ways below.
+## The two hooks
+
+`triage` writes them for one folder. To have them in every session, copy them and the two `Read` and `Edit` rules from
+`~/s1-triage/.claude/settings.json` into `~/.claude/settings.json`, and add `"Bash(*DataVault*)"` to `deny`.
+
+- `hook-display` changes only what is drawn: the transcript and the model keep the handles. Values that could turn into a
+  link or markup stay handles.
+- `hook-prompt` belongs with it, because someone who reads names will type names. If its own settings or store are broken it stops every
+  prompt; if Node or this folder is gone, it cannot run and nothing is stopped.
 
 ## Reading reports
 
-Ask Claude for a readable copy: `privacy_reveal` writes it to `~/DataVault/cases/siem/out/` and returns only the path. Or:
-
-```bash
-pbpaste | node mcp/s1-privacy-gateway/index.js reveal
-```
-
-`mask` does the opposite: it shows what Claude would see for a file you pipe in.
+`pbpaste | node mcp/s1-privacy-gateway/index.js reveal` fills in the names of any text you copied. `mask` does the
+opposite: it shows what Claude would see for a file you pipe in.
 
 ## Checking what was sent
 
-For a test, set `"logSent": true` in `siem-gateway.json` and restart the MCP client. Every message to and from the client
-is then also written, byte for byte, to `~/DataVault/cases/siem/log/` (one file per run, mode 0600).
+With `"logSent": true`, every message to and from the client is also written, byte for byte, to
+`~/DataVault/cases/siem/log/`, one file per session, readable only by you.
 
 ```bash
-node mcp/s1-privacy-gateway/index.js log             # the newest log, readable
-node mcp/s1-privacy-gateway/index.js log --check     # values the gateway knows now that were sent in clear
+node mcp/s1-privacy-gateway/index.js log             # the last session that called a tool
+node mcp/s1-privacy-gateway/index.js log --list      # all sessions
+node mcp/s1-privacy-gateway/index.js log --check     # known values that were sent in clear, in all sessions
 ```
 
-`--check` finds a name that went out before it was first seen in a field, and prints its handle; add `| node
-mcp/s1-privacy-gateway/index.js reveal` to see the value. It cannot find values the gateway never recognised, names only
-the local model found, or secrets, which are not stored. For those, read the log.
+`--check` finds a name that went out before it was first seen in a field. It prints only handles, so its output is safe to
+share; add `| node mcp/s1-privacy-gateway/index.js reveal` to see the values. It cannot find values the gateway never
+recognised, names only the local model found, or secrets, which are not stored: for those, read the log.
 
-The log holds whatever was missed in clear, so turn it off after testing. `purge --days N` also deletes logs that old.
+The log holds in clear whatever was missed. Do not open it with Claude, and turn it off after testing. `purge --days N`
+deletes logs that old, and also forgets names not seen since then.
 
 ## Settings
+
+In `~/DataVault/siem-gateway.json`. None are required: names are learned as results pass through. Your own names cover the
+time before that: `{ "internalDomains": ["acme.com"], "alwaysMask": [{ "type": "ORG", "value": "Acme" }] }`.
 
 | Key | Default | |
 |---|---|---|

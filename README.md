@@ -52,6 +52,11 @@ ai-siem/                # AI SIEM core structure (400+ components)
 
 ---
 
+## Using Claude with SentinelOne data privately
+[`mcp/s1-privacy-gateway`](mcp/s1-privacy-gateway/README.md) runs on your Mac between Claude and the SentinelOne MCP server. It replaces user names, hosts, internal domains, passwords and personal data before Claude sees them, and shows you the real names on your own screen. Start with its [quick start](mcp/s1-privacy-gateway/README.md#quick-start-macos-claude-code).
+
+---
+
 ## Contribution guide ##
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide. In short:
 

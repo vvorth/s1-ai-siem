@@ -51,4 +51,17 @@ test('log --check reports a value that was sent before the gateway learned it, w
   const r = cli('log', '--check');
   assert.equal(r.code, 1);
   assert.match(r.text, /\[\[DV:ACC:\w{6}\]\] sent in clear 1 time\(s\), in: powerquery_run/); assert.ok(!r.text.includes('qwhitlock'));
+  assert.match(r.text, /1 log\(s\)/);
+});
+
+test('several sessions: log opens the last one that called a tool, --check covers all', async t => {
+  const { cli, logs } = await run(t, { logSent: true }, [1, 2]);
+  const [busy] = readdirSync(logs), idle = 'sent-2999-01-01T00-00-00-000Z-1.jsonl';
+  writeFileSync(join(logs, idle), JSON.stringify({ time: 'x', to: 'claude', line: '{"jsonrpc":"2.0","id":1,"result":{"resources":[]}}' }) + '\n');
+  assert.match(cli('log').text, /SENT TO CLAUDE {2}powerquery_run/);
+  const list = cli('log', '--list').text.trim().split('\n');
+  assert.equal(list.length, 2); assert.ok(list[0].includes(idle) && /\b0 tool/.test(list[0])); assert.ok(list[1].includes(busy) && /\b2 tool/.test(list[1]));
+  const all = cli('log', '--check');
+  assert.equal(all.code, 1); assert.match(all.text, /2 log\(s\)/); assert.ok(all.text.includes(busy) && !all.text.includes(idle));
+  assert.equal(cli('log', '--check', join(logs, idle)).code, 0);
 });

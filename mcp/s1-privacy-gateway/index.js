@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadConfig, vaultHome } from './lib/config.js';
 import { Vault } from './lib/vault.js';
 import { Sanitizer } from './lib/sanitize.js';
@@ -7,16 +9,20 @@ import { Reviewer } from './lib/llm.js';
 import { MODEL, Tagger, setup } from './lib/tagger.js';
 import { reveal } from './lib/rehydrate.js';
 import { display, guard } from './lib/hooks.js';
-import { checkLog, purgeLogs, readLog } from './lib/sentlog.js';
+import { checkLog, listLogs, purgeLogs, readLog } from './lib/sentlog.js';
+import { checkClaudeSettings, createTriage } from './lib/triage.js';
 import { runStdio } from './lib/relay.js';
 
 const HELP = `s1-privacy-gateway: masks MCP results before a cloud model sees them
 
   s1-privacy-gateway run -- <command> [args...]   Relay to an MCP server (what the MCP client launches)
   s1-privacy-gateway setup [--from DIR]           Install the local model (about 1.5 GB to download)
+  s1-privacy-gateway triage DIR                   Make a folder for Claude Code sessions: no shell, names on screen
   s1-privacy-gateway mask   < file                Show what the cloud model would see (JSON or text)
   s1-privacy-gateway reveal < file                Replace handles with real values, for you
-  s1-privacy-gateway log [FILE] [--check]         With "logSent": true: show what was sent, or look for known values in it
+  s1-privacy-gateway log [FILE]                   With "logSent": true: show the last session that called a tool
+  s1-privacy-gateway log --list                   All logged sessions, newest first
+  s1-privacy-gateway log --check [FILE]           Look for known values that were sent in clear, in all logs or one
   s1-privacy-gateway hook-display | hook-prompt   Claude Code hooks: show names on screen, stop names in prompts
   s1-privacy-gateway doctor                       Check the settings, the store and the local model
   s1-privacy-gateway purge --days N               Forget values not seen for N days
@@ -28,9 +34,15 @@ const [cmd, ...rest] = process.argv.slice(2);
 process.umask(0o077);
 
 async function main() {
-  if (!['run', 'setup', 'mask', 'reveal', 'log', 'hook-display', 'hook-prompt', 'doctor', 'purge'].includes(cmd)) { process.stdout.write(HELP); process.exitCode = cmd && !/^(-h|--help|help)$/.test(cmd) ? 2 : 0; return; }
+  if (!['run', 'setup', 'triage', 'mask', 'reveal', 'log', 'hook-display', 'hook-prompt', 'doctor', 'purge'].includes(cmd)) { process.stdout.write(HELP); process.exitCode = cmd && !/^(-h|--help|help)$/.test(cmd) ? 2 : 0; return; }
   const cfg = loadConfig();
   if (cmd === 'setup') return setup({ from: rest.includes('--from') ? rest[rest.indexOf('--from') + 1] : undefined });
+  if (cmd === 'triage') {
+    if (!rest[0]) throw new Error('triage needs a folder, for example: triage ~/s1-triage');
+    const { root, file } = createTriage(rest[0], fileURLToPath(import.meta.url));
+    console.log(`Created ${file}\nOpen ${root} in Claude Code and start a new session there.`);
+    return;
+  }
   if (cmd.startsWith('hook-')) {
     const answer = (cmd === 'hook-display' ? display : guard)(vaultHome(), cfg.case, JSON.parse(readFileSync(0, 'utf8')));
     if (answer) process.stdout.write(JSON.stringify(answer));
@@ -50,15 +62,27 @@ async function main() {
   } else if (cmd === 'reveal') {
     process.stdout.write(reveal(vault, readFileSync(0, 'utf8')).text);
   } else if (cmd === 'log') {
-    const { path, entries } = readLog(vault, rest.find(a => !a.startsWith('--')));
-    process.stderr.write(`${path}\n`);
-    if (rest.includes('--check')) {
-      const hits = checkLog(vault, entries);
-      for (const [h, x] of hits) console.log(`${h} sent in clear ${x.count} time(s), in: ${[...x.titles].join(', ')}`);
-      const n = entries.filter(e => e.to === 'claude').length;
-      console.log(hits.size ? `${hits.size} known value(s) went out unmasked. To see them, add: | node index.js reveal` : `${n} message(s) checked: no value the gateway knows was sent in clear. It cannot find what it does not know, so read the log too.`);
-      if (hits.size) process.exitCode = 1;
-    } else for (const e of entries) console.log(`\n===== ${e.time}  ${e.to === 'claude' ? 'SENT TO CLAUDE' : 'FROM CLAUDE'}  ${e.title}\n${e.text}`);
+    const file = rest.find(a => !a.startsWith('--'));
+    const logs = file ? [{ path: file }] : listLogs(vault);
+    if (rest.includes('--list')) {
+      for (const l of listLogs(vault)) console.log(`${l.time.toLocaleString('sv')}  ${String(l.calls).padStart(4)} tool result(s)  ${l.path}`);
+    } else if (rest.includes('--check')) {
+      let bad = 0, n = 0;
+      for (const { path } of logs) {
+        const entries = readLog(path), hits = checkLog(vault, entries);
+        n += entries.filter(e => e.to === 'claude').length;
+        if (hits.size) console.log(basename(path));
+        for (const [h, x] of hits) console.log(`  ${h} sent in clear ${x.count} time(s), in: ${[...x.titles].join(', ')}`);
+        bad += hits.size;
+      }
+      console.log(`${logs.length} log(s), ${n} message(s) checked: ` + (bad ? 'the values above went out unmasked. To see them, add: | node index.js reveal' : 'no value the gateway knows was sent in clear. It cannot find what it does not know, so read the log too.'));
+      if (bad) process.exitCode = 1;
+    } else {
+      // A client starts a gateway per session, and many never call a tool.
+      const { path } = logs.find(l => l.calls) ?? logs[0];
+      process.stderr.write(`${path}${logs.length > 1 ? `  (${logs.length - 1} more: log --list)` : ''}\n`);
+      for (const e of readLog(path)) console.log(`\n===== ${e.time}  ${e.to === 'claude' ? 'SENT TO CLAUDE' : 'FROM CLAUDE'}  ${e.title}\n${e.text}`);
+    }
   } else if (cmd === 'purge') {
     const days = Number(rest[rest.indexOf('--days') + 1]);
     if (!rest.includes('--days') || !Number.isInteger(days) || days < 0) throw new Error('purge needs --days N');
@@ -68,6 +92,9 @@ async function main() {
     console.log(`Handles:      ${JSON.stringify(vault.counts())}`);
     if (cfg.logSent) console.log('Logging:      ON, everything sent to the client is also written to disk');
     console.log(`Your domains: ${cfg.internalDomains.length ? cfg.internalDomains.length + ' configured' : 'none configured; learned from results as they pass through'}`);
+    const claude = checkClaudeSettings();
+    console.log(`Claude Code:  settings ${claude}`);
+    if (claude.startsWith('INVALID')) process.exitCode = 1;
     if (cfg.llm.mode === 'off') console.log('Local model:  off');
     else {
       const probe = 'Call Maria Gonzalez about the invoice';
