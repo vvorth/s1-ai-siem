@@ -42,42 +42,110 @@ node mcp/s1-secops-mcp/index.js status
 
 The server is read-only unless you change that. More: [credentials](../../plugins/s1-secops-skills/docs/credentials.md).
 
-**3. Connect Claude Code.** If `claude mcp list` shows an `s1-secops-mcp` entry, remove it: it bypasses the gateway.
-
-```bash
-claude mcp add -s user sentinelone -- node "$PWD/mcp/s1-privacy-gateway/index.js" run -- node "$PWD/mcp/s1-secops-mcp/index.js"
-```
-
-**4. Make a folder for triage** and always work from it:
+**3. Make a folder for triage.** SentinelOne will be available in this folder and nowhere else
+([why](#one-folder-for-triage)):
 
 ```bash
 node mcp/s1-privacy-gateway/index.js triage ~/s1-triage
 ```
 
-Its settings show you real names in Claude's answers, stop prompts that contain known names, and switch the shell off.
-**Do not triage from this repository:** it holds scripts that read the token from the keychain and query the tenant
-without masking, and Claude Code could run them.
+**4. Connect SentinelOne in that folder only.** `-s local` ties the connection to the folder you run it in, so the
+command changes to it first:
 
-**5. Turn on the log for the first days:** create `~/DataVault/siem-gateway.json` with
+```bash
+REPO="$PWD"; (cd ~/s1-triage && claude mcp add -s local sentinelone -- node "$REPO/mcp/s1-privacy-gateway/index.js" run -- node "$REPO/mcp/s1-secops-mcp/index.js")
+```
+
+**5. Keep Claude away from the stored real values, in every project.** Merge this into `~/.claude/settings.json`. The file
+must stay valid JSON (no comments, no comma after a last item), or Claude Code ignores all of it:
+
+```json
+{
+  "permissions": {
+    "deny": ["Read(~/DataVault/**)", "Edit(~/DataVault/**)", "Bash(*DataVault*)"]
+  }
+}
+```
+
+**6. Turn on the log for the first days:** create `~/DataVault/siem-gateway.json` with
 
 ```json
 { "logSent": true }
 ```
 
-**6. Check it.** Every line should be fine and the model should say `ok`:
+**7. Check it.** The model should say `ok`, the Claude Code settings too, and SentinelOne should be found in the triage
+folder but not here:
 
 ```bash
 node mcp/s1-privacy-gateway/index.js doctor
 ```
+```bash
+(cd ~/s1-triage && claude mcp get sentinelone); claude mcp get sentinelone
+```
 
-**7. Try it.** Open `~/s1-triage` in Claude Code (Code tab of the desktop app, or `claude` in a terminal), start a new
-session and ask:
+**8. Try it.** Restart the Claude app. In its **Code tab**, start a new session in `~/s1-triage` and trust the folder when
+asked (or run `claude` there in a terminal). A regular chat will not do ([why](#why-a-claude-code-session)). Ask:
 
 > Check the SentinelOne privacy gateway status.
 
 > Using SentinelOne, list the 5 newest alerts from the last 3 weeks.
 
-Then look at [what was sent](#checking-what-was-sent).
+You should read real names in Claude's written answer. Then look at [what was sent](#checking-what-was-sent).
+
+## One folder for triage
+
+Everything that touches the tenant stays in one folder, and other projects work as before:
+
+| | `~/s1-triage` | Other projects | Set in |
+|---|---|---|---|
+| SentinelOne, through the gateway | yes | no | `claude mcp add -s local`, kept in `~/.claude.json` |
+| Real names on your screen | yes | no | `~/s1-triage/.claude/settings.json` |
+| Prompts with known names are stopped | yes | no | `~/s1-triage/.claude/settings.json` |
+| Shell, terminal and screen control | off | as before | `~/s1-triage/.claude/settings.json` |
+| `~/DataVault` closed to Claude | yes | yes | `~/.claude/settings.json` (step 5) |
+
+- **The shell is off** because it can go around the gateway. **Do not triage from this repository:** it holds scripts that
+  read the token from the keychain and query the tenant without masking, and Claude Code could run them.
+- **Open exactly this folder.** A session started elsewhere has no SentinelOne.
+- **In other projects nothing stops a real name you type.**
+- The gateway masks what SentinelOne returns, not files you open in the folder or results of other tools.
+
+**Was it set up for all projects before?** Do steps 3 and 4, then remove the general entry, and any direct `s1-secops-mcp`
+entry, which would bypass the gateway:
+
+```bash
+claude mcp remove -s user sentinelone
+```
+
+Then take the `MessageDisplay` and `UserPromptSubmit` entries that call this gateway out of `~/.claude/settings.json`, but
+keep the deny rules. Restart the app: open sessions keep their old connection.
+
+**To undo it all:** `cd ~/s1-triage && claude mcp remove -s local sentinelone`, then delete the folder.
+
+## Why a Claude Code session
+
+The gateway sends Claude handles, so Claude also answers in handles. Something on your Mac has to turn them back into names
+**after** Claude has written the answer, or the names would have been sent after all:
+
+```
+SentinelOne -> gateway masks -> Claude reads and writes [[DV:ACC:ocfn2a]] -> display hook -> you read j.hartley
+```
+
+An MCP server cannot do that last step: it sees what goes to Claude, never the answer on its way to you. Claude Code can,
+through its `MessageDisplay` hook, which changes only the text on your screen. The conversation and what Claude sees keep
+the handles. Its `UserPromptSubmit` hook does the reverse check: it stops a prompt with a known name before it is sent.
+
+Regular Claude Desktop chats, LM Studio and other clients have no such hooks:
+
+| | Claude Code session (Code tab or terminal) | Regular Claude Desktop chat |
+|---|---|---|
+| Results are masked | yes | yes |
+| Real names on your screen | yes | no, handles only: use [reports](#reading-reports) |
+| Known names in prompts are stopped | yes | no |
+| Can be limited to one folder | yes | no |
+
+Only Claude's written answers are filled in. Tool results stay as Claude saw them, and passwords and card numbers are never
+stored, so they always stay handles.
 
 ## Daily use
 
@@ -98,18 +166,13 @@ Ask in plain language, with a time range and a number:
 - **What you copy from the screen can contain real names.** Check before you paste it elsewhere.
 - **Reconnect after changing `siem-gateway.json`:** start a new session, or use `/mcp` in a terminal.
 
-| | Claude Code | Regular Claude Desktop chat |
-|---|---|---|
-| Results are masked | yes | yes |
-| Real names on your screen | yes | no, use reports |
-| Known names in prompts are stopped | yes | no |
-
 ## Troubleshooting
 
 | What you see | What to do |
 |---|---|
 | Anything unclear | Run `doctor` first |
-| Codes instead of names | Only Claude's written answers are filled in, not tool results or regular chats. Passwords and cards always stay codes. Otherwise check that `doctor` reports valid Claude Code settings and start a new session. To read a text now, copy it and run `pbpaste \| node mcp/s1-privacy-gateway/index.js reveal` |
+| Claude has no SentinelOne tools | The session is not in `~/s1-triage`, or was open before the setup. Start a new one there |
+| Handles instead of names | Is it a [Claude Code session](#why-a-claude-code-session) in `~/s1-triage`, and did you trust the folder? Tool results, passwords and cards always stay handles. To read a text now, copy it and run `pbpaste \| node mcp/s1-privacy-gateway/index.js reveal` |
 | Rules or hooks do nothing | `~/.claude/settings.json` is not valid JSON, so all of it is ignored: remove `//` comments and any comma after a last item |
 | `withheld by the privacy gateway` | The local model could not check that text. Run `doctor`; ask for fewer rows |
 | Every prompt is stopped | An ordinary word is also a user name in your tenant, or the gateway's settings are broken (run `doctor`). Otherwise remove the `UserPromptSubmit` block from the settings |
@@ -139,7 +202,7 @@ Kept readable: hashes, CVE, KB and ATT&CK numbers, well-known malware and tool n
 
 - **What you type.** An MCP server never sees your prompt. In Claude Code, the
   `hook-prompt` hook ([below](#the-two-hooks)) stops prompts that contain known values.
-  Claude Desktop has no such hook, so do not paste raw data there.
+  Regular Claude Desktop chats have no such hook, so do not paste raw data there.
 - **Other tools.** Only the server behind the gateway is masked. Remove a direct `s1-secops-mcp` entry, and keep the shell
   off where Claude works with the tenant (`triage` does).
 - **Everything, always.** In paths and command lines, strict mode alone masked 545 of 575 planted names; the rest were
@@ -150,7 +213,8 @@ Kept readable: hashes, CVE, KB and ATT&CK numbers, well-known malware and tool n
 ## Other clients
 
 **Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json`) and **LM Studio**
-(`~/.lmstudio/mcp.json`) use the same entry. Give the full path of `node` if the app cannot find it:
+(`~/.lmstudio/mcp.json`) use the same entry. Results are masked, but you see handles ([why](#why-a-claude-code-session))
+and nothing checks what you type. Give the full path of `node` if the app cannot find it:
 
 ```json
 {
@@ -169,8 +233,8 @@ Run the gateway itself on the Mac, not in a container: the sandbox around the lo
 
 ## The two hooks
 
-`triage` writes them for one folder. To have them in every session, copy them and the two `Read` and `Edit` rules from
-`~/s1-triage/.claude/settings.json` into `~/.claude/settings.json`, and add `"Bash(*DataVault*)"` to `deny`.
+`triage` writes them into the settings of its folder. To have them in every session instead, copy the `hooks` block from
+`~/s1-triage/.claude/settings.json` into `~/.claude/settings.json`.
 
 - `hook-display` changes only what is drawn: the transcript and the model keep the handles. Values that could turn into a
   link or markup stay handles.
